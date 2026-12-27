@@ -12,54 +12,11 @@ info:
     - **Domain Registration**: Register domains with full control over registration period, contacts, and initial DNS configuration
     - **DNS Management**: Create, update and delete DNS records for your domains
     - **Domain Lifecycle**: Manage renewals, transfers, contacts, and domain flags through a simple API interface
+    - **Marketplace**: Browse secondary marketplace listings to find premium domains available for purchase from existing owners
 
-    ## Managed Solution
-    The API handles domain registration and DNS management through Unstoppable Domains' registrar infrastructure. Resellers interact with a single RESTful API to manage the full domain lifecycle without needing direct registrar or registry integrations.
+    For access, authentication, environments, and your first request, start with the [Quick Start](/apis/reseller/quick-start).
 
-    Resellers are empowered to manage domains on behalf of their users, including registration, DNS configuration, renewals, and transfer operations.
-
-    ## Payments
-    The API keeps track of a running balance of charges and Unstoppable Domains will periodically invoice Resellers to settle that balance. This empowers Resellers to build payment processing in a way that works best for them.
-
-
-    ## Contacts
-    ICANN-accredited domain registrations require contact information for various roles (owner, admin, tech, billing). The API provides a dedicated Contacts system for creating and managing these contacts, which can then be associated with domains.
-
-    Contacts are automatically sent a verification email upon creation. Contacts can be used for domain registration immediately, but domains associated with unverified contacts may become unmanageable after a certain period.
-
-    # Important Concepts
-
-    ## Operations
-    All interactions with the API that initiate changes will create an Operation for tracking that change.
-    Operations can complete immediately or run in the background depending on the operation type and current system conditions.
-
-    Only one operation can be active on a domain at a time. Attempting a mutating action while another operation is in progress will result in a `409 Conflict` response. Use `GET /domains/{name}/pending-operations` to check for active operations before initiating changes.
-
-    Operations include dependencies that represent the smaller units of work associated with the overall operation. These dependencies can also be tracked through the API and each have their own status and metadata.
-
-    Your integration should properly handle and anticipate all of the following possible statuses for Operations and their dependencies:
-    - `QUEUED` : The Operation has not started processing yet, but should be started shortly
-    - `PROCESSING` : The Operation has started and is being processed
-    - `COMPLETED` : The Operation has finished processing successfully
-    - `FAILED` : The Operation has finished processing and has either fully or partially failed
-    - `CANCELLED` : The Operation has been cancelled, usually due to a failure with a sibling dependency
-
-    ## Domain Flags
-    Domain flags control various aspects of domain behavior and security. Each flag can be independently enabled or disabled:
-    - `DNS_RESOLUTION`: Controls whether the domain resolves via DNS
-    - `DNS_TRANSFER_OUT`: Controls whether the domain can be transferred to another registrar
-    - `DNS_DELETE`: Controls whether the domain can be deleted
-    - `DNS_UPDATE`: Controls whether DNS records can be modified
-    - `DNS_RENEW`: Controls whether the domain can be renewed
-    - `DNS_WHOIS_PROXY`: Controls whether WHOIS privacy protection is enabled
-
-    Flags may also have a `readonly` state with reasons indicating why a flag cannot be changed.
-
-    ## Preview Mode
-    Many mutating endpoints support a `$preview` query parameter. When set to `true`, the API will validate the request and return the expected Operation result without actually executing the changes. This is useful for validating requests and getting price quotes before committing.
-
-    # Get Access
-    Visit the [Reseller Dashboard](https://unstoppabledomains.com/reseller-dashboard) to fill out an application form and get API access.
+    For implementation guidance on operations, flags, registration flows, contact management, DNS management, webhooks, and lifecycle operations, see the [Implementation Guide](/apis/reseller/implementation-guide).
 servers:
 - url: https://api.unstoppabledomains.com/partner/v3
   description: Production
@@ -115,6 +72,21 @@ tags:
 
     Operations contain dependencies that represent the individual units of work. Each dependency has its own status, parameters, and result data.
   x-displayName: Operations
+- name: hosting
+  description: |
+    Configure how your domains serve content on the web. Hosting configurations control what happens when someone visits your domain — whether it redirects to another URL or proxies content from another server.
+
+    Available hosting types:
+    - `REDIRECT_301` — Permanent redirect to another URL
+    - `REDIRECT_302` — Temporary redirect to another URL
+    - `REVERSE_PROXY` — Proxy requests to a backend server
+
+    All hosting configurations require SSL certificate provisioning. When a configuration is created or updated, the `certificateStatus` field will be `PENDING` until the certificate is issued and active. This process typically completes within a few minutes but may take longer in some cases.
+  x-displayName: Hosting
+- name: marketplace
+  description: |
+    Browse and search the Unstoppable Domains secondary marketplace. Retrieve paginated listings of domains available for purchase from existing owners, with filtering by TLD and sorting options.
+  x-displayName: Marketplace
 - name: account
   description: Manage your account details, authentication tokens, and webhook subscriptions.
   x-displayName: Account
@@ -129,6 +101,9 @@ x-tagGroups:
   - domain-transfers
   - domain-flags
   - domain-contacts
+- name: Marketplace
+  tags:
+  - marketplace
 - name: Discovery
   tags:
   - pricing
@@ -139,6 +114,9 @@ x-tagGroups:
 - name: Operations
   tags:
   - operations
+- name: Hosting
+  tags:
+  - hosting
 - name: Account
   tags:
   - account
@@ -155,13 +133,14 @@ paths:
           items:
             $ref: '#/components/schemas/DomainExpandField'
       - name: ending
-        required: true
+        required: false
         in: query
         schema:
           default: []
           type: array
           items:
             type: string
+        description: TLD or domain endings to combine with unqualified query labels (e.g. `com`, `net`). Required when any `query` value is an unqualified label.
       - name: query
         required: true
         in: query
@@ -170,6 +149,7 @@ paths:
           type: array
           items:
             type: string
+        description: Domain names or labels to search. Fully qualified names (e.g. `example.com`) are looked up directly. Unqualified labels (e.g. `example`) are combined with each `ending` value to produce domain names.
       responses:
         '200':
           description: List of domains matching search query
@@ -205,9 +185,14 @@ paths:
       - domain-search
       summary: Lookup multiple domains
       description: |
-        Get domain availability and details for multiple domains using the query string search options. Optionally, use the `$expand` query parameter to include additional data in the response (e.g. `?$expand=registration&$expand=flags`).
+        Get domain availability and details for multiple domains. Optionally, use the `$expand` query parameter to include additional data in the response (e.g. `?$expand=registration&$expand=flags`).
 
         If a domain is available for registration it will have an `availability.status` of `AVAILABLE` and will include an `availability.price` object.
+
+        **Search constraints:**
+        - Each `query` value must be a fully qualified domain name (e.g. `example.com`), OR at least one `ending` parameter must be provided.
+        - The total number of domains resolved (queries × endings) must not exceed **50**.
+        - If a `query` value already contains a valid TLD (e.g. `example.com`), it is looked up directly and is not combined with `ending` values.
     post:
       operationId: registerDomain
       parameters:
@@ -1294,6 +1279,213 @@ paths:
       summary: Get nameservers
       description: |
         Retrieve the current nameserver configuration for the specified domain. Use `$expand=dnssec` to include DNSSEC details in the response.
+  /domains/{name}/dns/hosting:
+    get:
+      operationId: getDomainDnsHosting
+      summary: List hosting configurations
+      description: |
+        Retrieve all hosting configurations for the specified domain. Each configuration represents how a domain or subdomain serves content (e.g., redirect, reverse proxy).
+
+        Use the `subName` parameter to filter results to specific subdomains. Results are paginated — use the `$cursor` parameter to retrieve subsequent pages.
+      parameters:
+      - name: name
+        required: true
+        in: path
+        schema:
+          type: string
+        description: Domain name
+      - name: $cursor
+        required: false
+        in: query
+        schema:
+          type: string
+        description: Pagination cursor for retrieving the next page of results.
+      - name: subName
+        required: false
+        in: query
+        schema:
+          maxItems: 50
+          type: array
+          items:
+            type: string
+        description: Filter results by subdomain name(s).
+      responses:
+        '200':
+          description: List of hosting configurations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainHostingDetailsResponses'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - hosting
+    put:
+      operationId: putDomainDnsHosting
+      summary: Create or update hosting configuration
+      description: |
+        Set or update the hosting configuration for a domain or subdomain. This controls how the domain serves content — whether via redirect or reverse proxy.
+
+        Use the `subName` field in the request body to target a specific subdomain. If omitted, the configuration applies to the root domain.
+
+        All hosting configurations require an SSL certificate. After creating or updating a configuration, the `certificateStatus` will initially be `PENDING` while the certificate is provisioned. This typically completes within a few minutes.
+
+        Use `$preview=true` to validate the request and see the expected result without applying changes.
+      parameters:
+      - name: name
+        required: true
+        in: path
+        schema:
+          type: string
+        description: Domain name
+      - name: $preview
+        required: true
+        in: query
+        schema:
+          default: false
+          type: boolean
+        description: Preview mode — validate the request without executing changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainHostingUpdateRequestBody'
+      responses:
+        '200':
+          description: Hosting update operation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainHostingUpdateOperationResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - hosting
+    delete:
+      operationId: deleteDomainDnsHosting
+      summary: Delete hosting configuration
+      description: |
+        Remove the hosting configuration for a domain or subdomain. This stops the domain from serving content through the configured hosting type and releases the associated SSL certificate.
+
+        Use the `subName` field in the request body to target a specific subdomain's configuration. If omitted, the root domain configuration is removed.
+
+        Use `$preview=true` to validate the request without applying changes.
+      parameters:
+      - name: name
+        required: true
+        in: path
+        schema:
+          type: string
+        description: Domain name
+      - name: $preview
+        required: true
+        in: query
+        schema:
+          default: false
+          type: boolean
+        description: Preview mode — validate the request without executing changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainHostingDeleteRequestBody'
+      responses:
+        '200':
+          description: Hosting delete operation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainHostingDeleteOperationResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - hosting
   /suggestions/domains:
     get:
       operationId: getSuggestions
@@ -1513,6 +1705,222 @@ paths:
       summary: Get account details
       description: |
         Retrieve your account summary including account ID and default wallet address.
+  /account/billing:
+    get:
+      operationId: getBilling
+      parameters: []
+      responses:
+        '200':
+          description: Account billing balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountBillingResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - account
+      summary: Get account billing balance
+      description: |
+        Retrieve the current billing balance for your account in USD cents. Negative values represent credits available; positive values represent amounts owed.
+  /account/billing/transactions:
+    get:
+      operationId: getTransactions
+      parameters:
+      - name: $cursor
+        required: false
+        in: query
+        schema:
+          type: string
+        description: Opaque cursor for paginating through results. Use the value from `next.$cursor` in a previous response.
+      - name: type
+        required: false
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/BalanceChangeType'
+        description: Filter transactions by type. Repeat the parameter or pass a comma-separated list to filter on multiple types.
+      - name: groupBy
+        required: false
+        in: query
+        schema:
+          type: string
+          enum:
+          - operationId
+        description: When set to `operationId`, transactions are grouped by their originating operation and returned as `BillingTransactionGroup` items.
+      responses:
+        '200':
+          description: List of billing transactions
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/BillingTransactionListResponse'
+                - $ref: '#/components/schemas/BillingTransactionGroupListResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - account
+      summary: List billing transactions
+      description: |
+        List billing transactions for your account. Each transaction represents a credit or debit applied to your balance (orders, refunds, settlements, grants, revenue share, etc.).
+
+        Filter by `type` to narrow results to specific balance-change categories. Pass `groupBy=operationId` to receive transactions grouped by their originating operation, with each group reporting the total amount and associated domain.
+
+        Results are paginated — use the `$cursor` parameter to retrieve subsequent pages.
+  /account/domain-registrations:
+    get:
+      operationId: getAccountDomainRegistrations
+      parameters:
+      - name: $cursor
+        required: false
+        in: query
+        schema:
+          type: string
+        description: Opaque cursor for paginating through results. Omit it to fetch the first page, then pass the value from `next.$cursor` in the previous response to fetch each subsequent page.
+      - name: $expand
+        required: false
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - flags
+        description: Use `$expand=flags` to additionally include the EPP domain flags for each returned domain.
+      responses:
+        '200':
+          description: A page of domains in your account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDomainListResponse'
+              examples:
+                AccountDomains:
+                  summary: A page of domains in your account
+                  value:
+                    '@type': unstoppabledomains.com/partner.v3.CursorList
+                    items:
+                    - '@type': unstoppabledomains.com/partner.v3.AccountDomain
+                      name: example.com
+                      status: REGISTERED
+                      namingSystem: ICANN
+                      expirationTimestamp: 1684356429790
+                    - '@type': unstoppabledomains.com/partner.v3.AccountDomain
+                      name: example.org
+                      status: REGISTERED
+                      namingSystem: ICANN
+                      expirationTimestamp: null
+                    next:
+                      $cursor: k7Hs9Lm2Pq4Rt6Vw8Xz0Yb1Nc3Df5Gh
+                AccountDomainsWithFlags:
+                  summary: A page of domains expanded with EPP domain flags via `$expand=flags`
+                  value:
+                    '@type': unstoppabledomains.com/partner.v3.CursorList
+                    items:
+                    - '@type': unstoppabledomains.com/partner.v3.AccountDomain
+                      name: example.com
+                      status: REGISTERED
+                      namingSystem: ICANN
+                      expirationTimestamp: 1684356429790
+                      flags:
+                        DNS_RESOLUTION:
+                          '@type': unstoppabledomains.com/partner.v3.DomainFlag
+                          status: ENABLED
+                        DNS_TRANSFER_OUT:
+                          '@type': unstoppabledomains.com/partner.v3.DomainFlag
+                          status: DISABLED
+                          readonly:
+                            state: true
+                            reasons:
+                            - type: REGISTRY
+                              id: LOCKED_REGISTRY
+                              status: ENABLED
+                        DNS_DELETE:
+                          '@type': unstoppabledomains.com/partner.v3.DomainFlag
+                          status: DISABLED
+                        DNS_UPDATE:
+                          '@type': unstoppabledomains.com/partner.v3.DomainFlag
+                          status: ENABLED
+                        DNS_RENEW:
+                          '@type': unstoppabledomains.com/partner.v3.DomainFlag
+                          status: ENABLED
+                        DNS_WHOIS_PROXY:
+                          '@type': unstoppabledomains.com/partner.v3.DomainFlag
+                          status: ENABLED
+                    next: null
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - account
+      summary: List account domains
+      description: |
+        Retrieve a paginated list of the domains in your account.
+
+        Results are returned using cursor-based pagination. Omit `$cursor` to fetch the first page, then pass the `next.$cursor` value from the previous page response to fetch each subsequent page. When `next` is `null` there are no more pages.
+
+        Use `$expand=flags` to additionally include the EPP domain flags for each returned domain.
   /account/webhooks:
     get:
       operationId: getWebhooks
@@ -2381,6 +2789,98 @@ paths:
       summary: Get TLD details
       description: |
         Retrieve details for a specific top-level domain (TLD) including its naming system and registration availability.
+  /marketplace/domains/listings:
+    get:
+      operationId: getMarketplaceDomainsListings
+      parameters:
+      - name: q
+        required: false
+        in: query
+        description: Search query to filter listings by domain name. Supports partial matching.
+        schema:
+          type: string
+      - name: tlds
+        required: true
+        in: query
+        description: One or more TLD extensions to filter listings (e.g., `com`, `xyz`). At least one TLD must be provided.
+        schema:
+          uniqueItems: true
+          default: []
+          type: array
+          items:
+            type: string
+      - name: orderBy
+        required: false
+        in: query
+        description: Field to sort results by.
+        schema:
+          type: string
+          enum:
+          - price
+          - name
+          - listedAt
+      - name: orderDirection
+        required: false
+        in: query
+        description: Sort direction. Defaults to ascending.
+        schema:
+          type: string
+          enum:
+          - ASC
+          - DESC
+      - name: perPage
+        required: false
+        in: query
+        description: Number of results per page (1–100).
+        schema:
+          minimum: 1
+          maximum: 100
+          type: number
+      - name: $page
+        required: false
+        in: query
+        description: Page number for pagination (1-indexed).
+        schema:
+          minimum: 1
+          type: number
+      responses:
+        '200':
+          description: Paginated list of marketplace domain listings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketplaceDomainsListingsResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - marketplace
+      summary: List marketplace domain listings
+      description: |
+        Retrieve a paginated list of domains currently listed for sale on the Unstoppable Domains secondary marketplace. Use this endpoint to browse available domains, filter by TLD, and sort by price, name, or listing date.
+
+        Results are paginated — use the `$page` and `perPage` parameters to navigate through results.
 webhooks:
   OPERATION_FINISHED:
     post:
@@ -2672,6 +3172,8 @@ components:
           - TOKEN2022
         pricing:
           $ref: '#/components/schemas/DomainPostRegistrationPricingResponse'
+        registryCreatedDate:
+          type: string
         expirationDate:
           type: string
         expirationGracePeriodDate:
@@ -2721,6 +3223,8 @@ components:
           $ref: '#/components/schemas/DomainFlagConfigurationResponse'
         DNS_WHOIS_PROXY:
           $ref: '#/components/schemas/DomainFlagConfigurationResponse'
+        DNS_UNS_TOKENIZATION:
+          $ref: '#/components/schemas/DomainFlagConfigurationResponse'
       required:
       - DNS_RESOLUTION
       - DNS_TRANSFER_OUT
@@ -2728,6 +3232,7 @@ components:
       - DNS_UPDATE
       - DNS_RENEW
       - DNS_WHOIS_PROXY
+      - DNS_UNS_TOKENIZATION
     DomainSearchResponse:
       type: object
       properties:
@@ -3111,6 +3616,8 @@ components:
           $ref: '#/components/schemas/DomainRegistrationStatus'
         icann:
           $ref: '#/components/schemas/DomainRegistrationIcannResponse'
+        registryCreatedDate:
+          type: string
         expirationDate:
           type: string
         expirationGracePeriodDate:
@@ -3435,6 +3942,120 @@ components:
       - '@type'
       - items
       - dnssec
+    DomainHostingType:
+      type: string
+      enum:
+      - REDIRECT_301
+      - REDIRECT_302
+      - REVERSE_PROXY
+    DomainHostingDetailsItemResponse:
+      type: object
+      description: Represents a single hosting configuration for a domain or subdomain.
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.DomainHostingDetails
+        type:
+          nullable: true
+          $ref: '#/components/schemas/DomainHostingType'
+        targetUrl:
+          type: string
+          nullable: true
+          description: The target URL for redirect or reverse proxy configurations.
+        subName:
+          type: string
+          description: The subdomain this configuration applies to. Empty string for root domain.
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - PENDING
+          description: Current status of the hosting configuration.
+        certificateStatus:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - PENDING
+          description: Status of the SSL certificate. Will be `PENDING` while the certificate is being provisioned.
+      required:
+      - '@type'
+      - type
+      - targetUrl
+      - status
+      - certificateStatus
+    DomainHostingDetailsResponses:
+      type: object
+      description: Paginated list of hosting configurations for a domain.
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.CursorList
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DomainHostingDetailsItemResponse'
+        next:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/CursorListResponseNext'
+      required:
+      - '@type'
+      - items
+      - next
+    DomainHostingUpdateRequestBody:
+      type: object
+      description: Request body for creating or updating a hosting configuration.
+      properties:
+        subName:
+          type: string
+          description: The subdomain to configure. Omit or leave empty for the root domain.
+        targetUrl:
+          type: string
+          description: The target URL for redirect or reverse proxy configurations.
+        type:
+          $ref: '#/components/schemas/DomainHostingType'
+        $forceCompatibility:
+          type: boolean
+          default: false
+          description: Force the update even if it may conflict with existing DNS records.
+      required:
+      - type
+      - $forceCompatibility
+    DomainHostingUpdateOperationResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.DomainHostingOperationResult
+        operation:
+          $ref: '#/components/schemas/OperationCheckResponse'
+      required:
+      - '@type'
+      - operation
+    DomainHostingDeleteRequestBody:
+      type: object
+      description: Request body for deleting a hosting configuration.
+      properties:
+        subName:
+          type: string
+          description: The subdomain whose hosting configuration should be removed. Omit or leave empty for the root domain.
+    DomainHostingDeleteOperationResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.DomainHostingOperationResult
+        operation:
+          $ref: '#/components/schemas/OperationCheckResponse'
+      required:
+      - '@type'
+      - operation
     SuggestionsResponseItem:
       type: object
       properties:
@@ -3524,6 +4145,83 @@ components:
       - '@type'
       - items
       - next
+    AccountDomainStatus:
+      type: string
+      description: |
+        The current registration status of the domain.
+      enum:
+      - REGISTERED
+      - REGISTERED_EXTERNAL
+      - REGISTRATION_PROCESSING
+      - DEACTIVATED
+      - EXPIRED_GRACE_PERIOD
+      - EXPIRED_PENDING_DELETE
+      - EXPIRED_REDEMPTION_PERIOD
+      - TRANSFER_INBOUND_PROCESSING
+    AccountDomainResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.AccountDomain
+        name:
+          type: string
+          description: The fully qualified domain name.
+          example: example.com
+        status:
+          $ref: '#/components/schemas/AccountDomainStatus'
+        namingSystem:
+          type: string
+          description: The naming system the domain is registered under.
+          enum:
+          - UNS
+          - ICANN
+          - ENS
+        blockchain:
+          type: string
+          description: The blockchain the domain is minted on. Present for tokenized (web3) domains only.
+          enum:
+          - MATIC
+          - ETH
+          - ZIL
+          - BASE
+          - SOL
+          - SONIC
+        expirationTimestamp:
+          type: integer
+          format: int64
+          nullable: true
+          description: Unix epoch timestamp (milliseconds) when the domain expires, or `null` when the domain has no expiration.
+        flags:
+          description: EPP domain flags for the domain. Only included when `$expand=flags` is set.
+          allOf:
+          - $ref: '#/components/schemas/DomainFlagsSubResponse'
+      required:
+      - '@type'
+      - name
+      - status
+      - namingSystem
+      - expirationTimestamp
+    AccountDomainListResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.CursorList
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountDomainResponse'
+        next:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/CursorListResponseNext'
+      required:
+      - '@type'
+      - items
+      - next
     AccountSummaryResponse:
       type: object
       properties:
@@ -3540,6 +4238,173 @@ components:
       - '@type'
       - id
       - defaultWalletAddress
+    AccountBillingResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.AccountBilling
+        balanceUsdCents:
+          type: integer
+          description: Current account balance in USD cents. Negative values are credits available; positive values are amounts owed.
+      required:
+      - '@type'
+      - balanceUsdCents
+      description: Account billing summary including current balance.
+    BalanceChangeType:
+      type: string
+      enum:
+      - ORDER
+      - ORDER_ADJUSTMENT
+      - REFUND
+      - SETTLEMENT
+      - GRANT
+      - DEBIT
+      - REV_SHARE
+      - REV_SHARE_REVOKE
+      description: Type of billing balance change
+    BillingTransactionResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.BillingTransaction
+        id:
+          type: string
+          pattern: ^btx-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          example: btx-a1b2c3d4-e5f6-7890-abcd-ef1234567890
+          description: Billing transaction ID
+        type:
+          $ref: '#/components/schemas/BalanceChangeType'
+        amountUsdCents:
+          type: integer
+          description: Transaction amount in USD cents. Negative for credits applied to the account; positive for debits charged against the account.
+        operationId:
+          type: string
+          pattern: ^op-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          example: op-a1b2c3d4-e5f6-7890-abcd-ef1234567890
+          description: ID of the operation that produced this transaction
+        createdAtTimestamp:
+          type: integer
+          format: int64
+          description: Unix epoch timestamp (milliseconds) when the transaction was created
+        notes:
+          type: string
+          nullable: true
+          description: Optional notes describing the transaction
+      required:
+      - '@type'
+      - id
+      - type
+      - amountUsdCents
+      - operationId
+      - createdAtTimestamp
+      - notes
+    BillingTransactionListResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.CursorList
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingTransactionResponse'
+        next:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/CursorListResponseNext'
+      required:
+      - '@type'
+      - items
+      - next
+    BillingTransactionGroupResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.BillingTransactionGroup
+        operationId:
+          type: string
+          pattern: ^op-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          example: op-a1b2c3d4-e5f6-7890-abcd-ef1234567890
+          description: ID of the operation that produced these transactions
+        operationType:
+          type: string
+          enum:
+          - ADMIN_GENERIC
+          - DOMAIN_ADMIN_UPDATE
+          - DOMAIN_RENEW
+          - DOMAIN_RESTORE
+          - ACCOUNT_UPDATE
+          - DOMAIN_DNS_RECORD_CREATE
+          - DOMAIN_DNS_RECORD_UPDATE
+          - DOMAIN_DNS_RECORD_DELETE
+          - DOMAIN_DNS_RECORD_BATCH
+          - DOMAIN_DNS_SECURITY_ENABLE
+          - DOMAIN_DNS_SECURITY_DELETE
+          - DOMAIN_DNS_NAME_SERVER_UPDATE
+          - DOMAIN_HOSTING_UPDATE
+          - DOMAIN_HOSTING_DISABLE
+          - DOMAIN_TRANSFER_OUT
+          - DOMAIN_TRANSFER_OUT_TOGGLE
+          - DOMAIN_FLAGS_UPDATE
+          - DOMAIN_CONTACTS_UPDATE
+          - CONTACT_CREATE
+          - DOMAIN_SUGGESTION_CREATE
+          - DOMAIN_SUGGESTION_REFRESH
+          - DOMAIN_ADMIN_DNS_ZONE_MIGRATE
+          - LTO_INITIATE
+          - LTO_COMPLETE
+          - LTO_CANCEL
+          - DOMAIN_AUCTION_INTERNAL_PUSH
+          description: Type of the originating operation
+        domain:
+          type: string
+          nullable: true
+          description: Domain associated with the operation, if any
+        createdAtTimestamp:
+          type: integer
+          format: int64
+          description: Unix epoch timestamp (milliseconds) when the operation was created
+        totalAmountUsdCents:
+          type: integer
+          description: Sum of all transaction amounts in USD cents for this group
+        transactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingTransactionResponse'
+      required:
+      - '@type'
+      - operationId
+      - operationType
+      - domain
+      - createdAtTimestamp
+      - totalAmountUsdCents
+      - transactions
+    BillingTransactionGroupListResponse:
+      type: object
+      properties:
+        '@type':
+          type: string
+          enum:
+          - unstoppabledomains.com/partner.v3.CursorList
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingTransactionGroupResponse'
+        next:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/CursorListResponseNext'
+      required:
+      - '@type'
+      - items
+      - next
     WebhookResponse:
       type: object
       properties:
@@ -4092,7 +4957,7 @@ components:
     CursorListResponseNext:
       type: object
       properties:
-        cursor:
+        $cursor:
           type: string
     PaginatedListResponseNext:
       type: object
@@ -4973,5 +5838,67 @@ components:
       - '@type'
       - type
       - data
+    MarketplaceDomainsListingListPriceResponse:
+      type: object
+      properties:
+        usdCents:
+          type: number
+          description: Listing price in USD cents
+      required:
+      - usdCents
+    MarketplaceDomainsListingPayoutResponse:
+      type: object
+      properties:
+        address:
+          type: string
+          description: Wallet address designated to receive the payout
+      required:
+      - address
+    MarketplaceDomainsListingOwnerResponse:
+      type: object
+      properties:
+        address:
+          type: string
+          description: Wallet address of the domain owner
+      required:
+      - address
+    MarketplaceDomainsListingItemResponse:
+      type: object
+      properties:
+        domain:
+          type: string
+          description: The domain name listed for sale
+        status:
+          type: string
+          description: Current listing status
+        listPrice:
+          $ref: '#/components/schemas/MarketplaceDomainsListingListPriceResponse'
+        payout:
+          $ref: '#/components/schemas/MarketplaceDomainsListingPayoutResponse'
+        owner:
+          $ref: '#/components/schemas/MarketplaceDomainsListingOwnerResponse'
+        expiresAt:
+          type: number
+          description: Unix timestamp when the listing expires (if applicable)
+      required:
+      - domain
+      - status
+      - listPrice
+      - payout
+      - owner
+    MarketplaceDomainsListingsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarketplaceDomainsListingItemResponse'
+        next:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/PaginatedListResponseNext'
+      required:
+      - items
+      - next
 security:
 - bearer: []

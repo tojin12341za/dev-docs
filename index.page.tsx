@@ -39,7 +39,7 @@ export default function Page() {
     <>
       <main>
         <section className="padding-top-bottom-20 jumbotron" style={{ textAlign: 'center' }}>
-          <h2 className="margin-top-bottom-20 jumbotron-h2">ICANN Domain Developers</h2>
+
           <h1 className="margin-top-bottom-20 jumbotron-h1">Effortless building starts here.</h1>
           <h3 className="margin-top-bottom-20">Everything you need to build, customize, <br/>and integrate with Unstoppable Domains.</h3>
           <div className="header-button-container">
@@ -70,7 +70,7 @@ export default function Page() {
                 <div className="tile-image-container">
                   <img src={`/static/images/sell-domains-${imageSuffix}.png`} alt="Sell domains" className="tile-image" />
                 </div>
-                <h2 className="tile-title">Sell Domains in your App</h2>
+                <h2 className="tile-title">Reseller & Affiliate API</h2>
               </div>
               <div className="tile-content">
                 Build domain search, purchase, and management directly into your platform with our Reseller API.
@@ -83,30 +83,15 @@ export default function Page() {
             <div className="tile">
               <div className="tile-header">
                 <div className="tile-image-container">
-                  <img src={`/static/images/api-reference-${imageSuffix}.png`} alt="User API" className="tile-image" />
+                  <img src={`/static/images/api-reference-${imageSuffix}.png`} alt="User API & CLI" className="tile-image" />
                 </div>
-                <h2 className="tile-title">User API</h2>
+                <h2 className="tile-title">User API & CLI</h2>
               </div>
               <div className="tile-content">
-                Search, purchase, and manage domains programmatically. Configure DNS, list on the marketplace, and automate your domain portfolio.
+                Search, purchase, and manage domains programmatically or from your terminal. Configure DNS, list on the marketplace, and automate your domain portfolio.
               </div>
               <div className="tile-button-container">
-                <a href="/mcp/overview" className="tile-button">Get Started</a>
-              </div>
-            </div>
-
-            <div className="tile">
-              <div className="tile-header">
-                <div className="tile-image-container">
-                  <img src={`/static/images/cli-${imageSuffix}.png`} alt="User CLI" className="tile-image" />
-                </div>
-                <h2 className="tile-title">User CLI</h2>
-              </div>
-              <div className="tile-content">
-                Search, purchase, and manage domains from your terminal. Script domain workflows with JSON output, CSV export, and shell piping.
-              </div>
-              <div className="tile-button-container">
-                <a href="/mcp/cli" className="tile-button">Get Started</a>
+                <a href="/user-api/overview" className="tile-button">Get Started</a>
               </div>
             </div>
 
@@ -121,7 +106,29 @@ export default function Page() {
                 Connect your AI assistant to Unstoppable Domains. Search, purchase, and manage domains through natural conversation in ChatGPT, Claude, and more.
               </div>
               <div className="tile-button-container">
-                <a href="/mcp/mcp-server" className="tile-button">Get Started</a>
+                <a href="/user-api/mcp-server" className="tile-button">Get Started</a>
+              </div>
+            </div>
+
+            <div className="tile">
+              <div className="tile-header">
+                <div className="tile-image-container">
+                  <svg className="tile-image" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="2" y="5" width="20" height="16" rx="5" fill="none" stroke="currentColor" strokeWidth="2" />
+                    <line x1="12" y1="5" x2="12" y2="2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    <circle cx="12" cy="1" r="1" fill="currentColor" />
+                    <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M6 11c1-1 2-1 2-1s1 0 2 1" />
+                    <path fill="currentColor" d="M16 8l1 2 2 1-2 1-1 2-1-2-2-1 2-1z" />
+                    <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M8 16c1 1 2 1 4 1s3 0 4-1" />
+                  </svg>
+                </div>
+                <h2 className="tile-title">Site Builder</h2>
+              </div>
+              <div className="tile-content">
+                Build and publish a fully custom website using AI. Describe what you want in plain English, refine through conversation, and publish to any domain you own.
+              </div>
+              <div className="tile-button-container">
+                <a href="/features/ai-site-builder" className="tile-button">Get Started</a>
               </div>
             </div>
           </div>
